@@ -1,20 +1,33 @@
 # V!dBuild (Minecraft Ai build guide mod)
 
-**VidBuild 1.6.0** turns a local Minecraft build tutorial into a translucent, block-by-block guide. Scrub to a moment in the tutorial, isolate a layer, or inspect the video evidence behind a ghost block.
+**VidBuild 1.7.0** turns a local Minecraft build tutorial into a translucent, block-by-block guide. Scrub to a moment in the tutorial, isolate a layer, or inspect the video evidence behind a ghost block.
 
 ## Install
 
-1. Download [VidBuild 1.6.0 for Fabric 26.4.1](releases/VidBuild-1.6.0%2B26.4.1.jar) using the download button on the file page.
-2. Place the JAR in the profile's `mods` folder. Move older VidBuild JARs out of that folder before starting Minecraft.
-3. Launch the profile and run `/vidbuild demo` to check the renderer. See [the test report](report.md) for tracking results and known gaps.
+1. Prepare a Minecraft Java **26.4.1** client profile with Java 25, Fabric Loader 0.20.1 or newer and Fabric API 0.170.0 or newer for this Minecraft version.
+2. [Download VidBuild 1.7.0](https://github.com/XCV-XCaV/VidBuild-Minecraft-AI-Build-Guide-Mod/releases/download/v1.7.0/VidBuild-1.7.0%2B26.4.1.jar) and place the JAR in the profile's `mods` folder. Move older VidBuild JARs out of that folder first.
+3. Launch Minecraft and select **Set up AI**. On Windows x64, VidBuild finds existing tools and downloads anything missing. Wait until the screen says **Local AI is ready**, or leave setup running in the background.
+4. Join a world and run `/vidbuild import`. Use `/vidbuild demo` to try the renderer without importing a video.
 
-The SHA-256 of the tested JAR is `90361a3b82ccf94ab1909ff19fbca509ec7f41772f6983b961b4cf1a7cb05d4e`.
+## First launch
 
-Fabric client mod for Minecraft Java 26.4.1, Java 25, Fabric Loader 0.20.1 and Fabric API 0.170.0. Install only one VidBuild JAR. For new imports use FFmpeg and FFprobe on PATH and a local Ollama server with gemma3:4b. Saved blueprints work offline without the model.
+**Skip for now** leaves the demo and saved guides available offline. Run `/vidbuild setup` in a world to reopen the prompt, check progress or retry. Keep Minecraft open during installation. The profile remembers the choice in `config/vidbuild/ai-choice-v1.txt`.
+
+Allow about **6 GB of downloads and 8 GB of free space** for a fresh setup. Existing tools and models reduce that amount. Your video stays on your computer. The installer contacts GitHub for missing programs and asks the local Ollama server to pull the model from its registry.
+
+| Component | How VidBuild sets it up |
+|---|---|
+| FFmpeg and FFprobe | Finds both on PATH or downloads the [Gyan Windows essentials build](https://github.com/GyanD/codexffmpeg/releases/tag/9.1). |
+| Ollama | Reuses a running local server or starts a local process. If needed, downloads [Ollama 0.40.26 for Windows x64](https://github.com/ollama/ollama/releases/tag/v0.40.26). |
+| Gemma 3 4B | Checks for [the vision model](https://ollama.com/library/gemma3:4b), pulls it when missing, then verifies vision support. |
+
+Portable downloads are checked against pinned SHA-256 values before extraction to `%USERPROFILE%\.vidbuild\tools`. VidBuild leaves system PATH unchanged. Ollama manages its own model cache. On other platforms, install Ollama, FFmpeg and FFprobe on PATH first. Automatic tool downloads are available on Windows x64 only.
+
+If setup fails, check disk space and network access, then choose **Retry**. If an existing server lacks vision support, update Ollama and run `/vidbuild setup` again. For technical details see the [setup tests](setup-1.7.md) and the [tracking report](report.md).
 
 ## In game
 
-Use /vidbuild review after loading a tracked 1.6 timeline. The native frame pass and evidence fields are described in report.md. Use python compile.py regression for all synthetic checks.
+Use `/vidbuild review` after loading a tracked timeline from version 1.6 or later. To add frame history to an older guide, import the original video again with the current version.
 
 Use /vidbuild import or put the video at config/vidbuild/input.mp4 and use /vidbuild inbox. Back up last.json before importing another build. The included detail.json can be copied to config/vidbuild/last.json to replay the measured example. Stand on level ground and face the site, then use /vidbuild load. The guide is placed five blocks ahead. Use /vidbuild here to re-anchor, /vidbuild rotate or /vidbuild move X Y Z to adjust it.
 
@@ -31,11 +44,7 @@ The scripts look for ModrinthApp under APPDATA and the Fabulously Optimized prof
 
 ```
 python compile.py
-python compile.py history variable16.mp4
-python compile.py test
-python compile.py deck
-python compile.py space
-python compile.py fallback "test house.mp4"
+python compile.py regression
 python compile.py verify detail.json verify.csv
 python score.py detail.json
 python score_floor.py detail.json
@@ -43,4 +52,6 @@ python score_upper.py detail.json
 python launch.py
 ```
 
-The launch harness creates a fresh temporary Creative world with a test-only helper. It copies profile mods except Dynamic FPS and installed VidBuild versions. It uses the newly compiled JAR. Check current.txt for the test directory, logs and screenshots. To run a fresh analysis set DUOVIDEO to the local tutorial path and use python launch.py scan. For repeatability, python compile.py track input.mp4 detail.json new.json reuses the measured layout and material choices and retracks a local copy of the original MP4. Test.java and the score scripts include video-specific test expectations. They are excluded from the mod. The tutorial itself is excluded from the archive.
+The launch harness creates a temporary Creative world with a test-only helper. It copies profile mods except Dynamic FPS and installed VidBuild versions. It uses the newly compiled JAR. Check `current.txt` for the test directory, logs and screenshots. The default run skips setup and replays the saved example.
+
+To run a fresh analysis, set `DUOVIDEO` to the local tutorial path and run `python launch.py scan setup`. The **setup** flag accepts the prompt in the isolated client and can download tools and model files to your user account. To retrack a local copy with the example's layout and material choices, use `python compile.py track input.mp4 detail.json new.json`. The video-specific test expectations, harness and original tutorial are excluded from the mod.

@@ -108,7 +108,7 @@ final class Tracker {
         note.accept(ordered.size()+" proposed changes. Full camera fits "+tr.registered+"/"+(tr.registered+tr.skipped)+". Local upper views "+tr.localViews.size()+".");
     }
     void read(Path file,Consumer<String> progress)throws Exception{
-        var p=new ProcessBuilder("ffmpeg","-v","error","-nostdin","-protocol_whitelist","file",
+        var p=new ProcessBuilder(Tools.command("ffmpeg"),"-v","error","-nostdin","-protocol_whitelist","file",
             "-format_whitelist","mov,matroska,webm,avi","-i",file.toAbsolutePath().toString(),"-map","0:V:0",
             "-vf","fps=30,scale=426:240:force_original_aspect_ratio=decrease,pad=426:240:(ow-iw)/2:(oh-ih)/2",
             "-an","-pix_fmt","rgb24","-f","rawvideo","pipe:1").redirectError(ProcessBuilder.Redirect.DISCARD).start();

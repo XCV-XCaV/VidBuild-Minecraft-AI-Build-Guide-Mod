@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory() as folder:
     cp=os.pathsep.join(map(str,cp))
     run('-jar',ecj,'-25','-proc:none','-encoding','UTF-8','-cp',cp,'-d',out,*Path('src').glob('*.java'),'Test.java')
     if Path('src/VidBuild.java').exists():
-        target=Path('VidBuild-1.6.0+26.4.1.jar')
+        target=Path('VidBuild-1.7.0+26.4.1.jar')
         with zipfile.ZipFile(target,'w',compression=zipfile.ZIP_DEFLATED) as z:
             z.write('src/fabric.mod.json','fabric.mod.json')
             for f in out.rglob('*.class'):

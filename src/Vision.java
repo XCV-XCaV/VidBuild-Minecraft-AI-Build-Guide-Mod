@@ -51,7 +51,7 @@ final class Vision {
 
     static byte[] run(String program, String... args) throws Exception {
         var cmd=new ArrayList<String>();
-        cmd.add(program);
+        cmd.add(Tools.command(program));
         cmd.addAll(List.of(args));
         Process p;
         try { p=new ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start(); }
@@ -176,7 +176,7 @@ final class Vision {
             return JSON.toJson(Map.of("parts",List.of(part)));
     }
     static String ask(int port,String img,String prompt,JsonObject format)throws Exception{
-        var body=Map.of("model","gemma3:4b","stream",false,"keep_alive",0,"format",format,
+        var body=Map.of("model",LocalAI.MODEL,"stream",false,"keep_alive",0,"format",format,
             "options",Map.of("temperature",0,"num_predict",1200,"num_ctx",4096),
             "messages",List.of(Map.of("role","user","content",prompt,"images",List.of(img))));
         var req=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/chat"))

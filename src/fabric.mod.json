@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "vidbuild",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "name": "VidBuild",
   "description": "Turn a local build video into a movable, directional block guide with local vision and Ollama.",
   "environment": "client",

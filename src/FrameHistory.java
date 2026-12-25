@@ -66,7 +66,7 @@ final class FrameHistory {
     void read(Path file,Visitor visitor)throws Exception{
         // PTS is obtained alongside the same frames, so even VFR footage and
         // duplicated timestamps need neither guessed FPS nor a frame-count header.
-        var p=new ProcessBuilder("ffmpeg","-hide_banner","-nostats","-loglevel","info","-nostdin",
+        var p=new ProcessBuilder(Tools.command("ffmpeg"),"-hide_banner","-nostats","-loglevel","info","-nostdin",
             "-protocol_whitelist","file","-format_whitelist","mov,matroska,webm,avi",
             "-i",file.toAbsolutePath().toString(),"-map","0:V:0",
             "-vf","scale=426:240:force_original_aspect_ratio=decrease,pad=426:240:(ow-iw)/2:(oh-ih)/2,settb=AVTB,setpts=PTS-STARTPTS,showinfo=checksum=0",

@@ -210,8 +210,91 @@ public class Test {
         }
         System.out.println("All 60 VFR frames, 1770 pairs, distant revisit, timing, flash, persistent object, occlusion and dropout checks passed.");
     }
+    static void setupChecks()throws Exception{
+        var folder=Files.createTempDirectory("vidbuild-test");
+        Path zip=folder.resolve("test.zip");
+        try{
+            try(var z=new java.util.zip.ZipOutputStream(Files.newOutputStream(zip))){
+                z.putNextEntry(new java.util.zip.ZipEntry("../outside/ffmpeg.exe"));
+                z.write(new byte[]{0,1,2});z.closeEntry();
+            }
+            try{Tools.unpack(zip,folder,Tools.VIDEO);throw new AssertionError("accepted unsafe path");}
+            catch(java.io.IOException expected){assert expected.getMessage().contains("Unsafe");}
+            var bad=new Tools.Bundle("bad","",Files.size(zip),100,"0".repeat(64),"bad.exe");
+            try{Tools.verify(zip,bad);throw new AssertionError("accepted wrong hash");}
+            catch(java.io.IOException expected){assert expected.getMessage().contains("Integrity");}
+        }finally{Files.deleteIfExists(zip);Files.deleteIfExists(folder);}
+        var server=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
+        var pulls=new java.util.concurrent.atomic.AtomicInteger();
+        var state=new java.util.concurrent.atomic.AtomicInteger();
+        server.createContext("/api/",ex->{
+            String body=new String(ex.getRequestBody().readAllBytes());
+            String text="{}";int code=200;
+            if(!body.contains("gemma3:4b"))code=400;
+            else if(ex.getRequestURI().getPath().endsWith("/show")){
+                if(state.get()==0)code=404;
+                else text=state.get()==1?"{\"capabilities\":[\"vision\"]}":"{\"capabilities\":[]}";
+            }else{
+                int attempt=pulls.incrementAndGet();
+                if(attempt==1)text="{\"error\":\"interrupted\"}";
+                else{
+                    text="{\"total\":200000000,\"completed\":100000000}\n{\"status\":\"success\"}\n";
+                    state.set(1);
+                }
+            }
+            byte[] result=text.getBytes();
+            ex.sendResponseHeaders(code,result.length);
+            try(var out=ex.getResponseBody()){out.write(result);}
+        });
+        server.start();
+        try{
+            int port=server.getAddress().getPort();
+            var notes=new ArrayList<String>();
+            try{LocalAI.ensureModel(port,false,notes::add);throw new AssertionError("no model");}
+            catch(java.io.IOException expected){assert pulls.get()==0;}
+            try{LocalAI.ensureModel(port,true,notes::add);throw new AssertionError("ignored interrupted pull");}
+            catch(java.io.IOException expected){assert pulls.get()==1;}
+            LocalAI.ensureModel(port,true,notes::add);
+            LocalAI.ensureModel(port,true,notes::add);
+            assert pulls.get()==2&&notes.stream().anyMatch(s->s.endsWith("50%"));
+            state.set(2);
+            try{LocalAI.ensureModel(port,true,notes::add);throw new AssertionError("accepted text-only model");}
+            catch(java.io.IOException expected){assert expected.getMessage().contains("vision");}
+        }finally{server.stop(0);}
+        System.out.println("Setup checks passed for bad hash, unsafe path, consent, failure, retry, progress, reuse and missing vision.");
+    }
     public static void main(String[] args) throws Exception {
+        if(args[0].equals("setup-test")){setupChecks();return;}
+        if(args[0].equals("detect-test")){
+            for(String s:List.of("ffmpeg","ffprobe","ollama")){
+                var exe=Tools.locate(Path.of("empty-test-root"),s.equals("ollama")?Tools.AI:Tools.VIDEO,s);
+                System.out.println("On PATH "+s+" detected "+(exe!=null));assert exe!=null;
+            }
+            return;
+        }
+        if(args[0].equals("model-test")){
+            if(System.getenv("OLLAMA_MODELS")==null)throw new IllegalStateException("Use an isolated model store");
+            int port=LocalAI.start(Path.of(args[1]).toAbsolutePath());
+            assert !LocalAI.ready(port):"Expected a missing model";
+            LocalAI.ensureModel(port,true,System.out::println);
+            LocalAI.ensureModel(port,false,System.out::println);
+            assert LocalAI.ready(port);
+            System.out.println("Isolated Ollama started, model pulled, vision and reuse verified.");return;
+        }
+        if(args[0].equals("download-test")){
+            var target=Path.of(args[1]).toAbsolutePath();
+            var bundle=args[2].equals("video")?Tools.VIDEO:Tools.AI;
+            var dir=Tools.install(target,bundle,System.out::println);
+            assert Tools.install(target,bundle,x->{throw new AssertionError("Redownload "+x);}).equals(dir);
+            if(bundle==Tools.VIDEO){
+                Tools.video=dir.resolve("ffmpeg.exe"); Tools.probe=dir.resolve("ffprobe.exe");
+                assert Vision.duration(Path.of("variable16.mp4"))>1;
+                history(Path.of("variable16.mp4"));
+            }
+            System.out.println("Verified fresh installation and reuse of "+bundle.dir());return;
+        }
         if(args[0].equals("regression")){
+            setupChecks();
             history(Path.of("variable16.mp4"));
             main(new String[]{"test"});
             main(new String[]{"fallback","test house.mp4"});

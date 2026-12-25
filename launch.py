@@ -18,7 +18,7 @@ for f in (profile/'mods').glob('*.jar'):
     # It limits an unfocused window to 1 fps, so screenshots would show an earlier state.
     if f.name.startswith('dynamic-fps-'): continue
     shutil.copyfile(f,mods/f.name)
-new=base/'VidBuild-1.6.0+26.4.1.jar'
+new=base/'VidBuild-1.7.0+26.4.1.jar'
 shutil.copyfile(new,mods/new.name)
 paths=[ver/(v+'.jar')]
 for item in data['libraries']:
@@ -57,6 +57,7 @@ args=[java,'-Xmx3100m','-Xms512m','-XX:ActiveProcessorCount=4','-XX:StackShadowP
 # Keep local command processing enabled for the test world.
 args.remove('--disableChat')
 if 'scan' in sys.argv:args.insert(1,'-Dvb.inbox=true')
+if 'setup' in sys.argv:args.insert(1,'-Dvb.setup=true')
 with open(game/'run.log','w') as log:
     result=subprocess.run(args,cwd=game,stdout=log,stderr=subprocess.STDOUT)
 print('exit',result.returncode)

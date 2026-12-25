@@ -4,6 +4,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.world.level.*;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.level.levelgen.WorldOptions;
@@ -11,7 +12,7 @@ import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.core.registries.Registries;
 import java.util.Locale;
 public class Check implements ClientModInitializer {
- private int boot,t,y,x,z;
+ private int boot,t,y,x,z,setupTicks,doneTicks,reopenTicks;
  private boolean opened;
  public void onInitializeClient(){ClientTickEvents.END_CLIENT_TICK.register(this::tick);}
  void log(String s){System.out.println("VBTEST "+s);}
@@ -25,6 +26,32 @@ public class Check implements ClientModInitializer {
   m.options.pauseOnLostFocus=false;
   if(++boot%200==0)log("tick="+t+" screen="+m.gui.screen()+" overlay="+m.gui.overlay());
   if(boot>42000){m.stop();return;}
+  var screen=m.gui.screen();
+  if(opened&&screen!=null&&screen.getTitle().getString().equals("VidBuild AI setup")){
+   if(++reopenTicks==20){log("setup command reopened");shot(m,"setup-command");}
+   if(reopenTicks==30)screen.onClose();
+   return;
+  }
+  if(!opened&&screen!=null&&screen.getTitle().getString().equals("VidBuild AI setup")&&m.gui.overlay()==null){
+   ++setupTicks;
+   if(setupTicks==24)shot(m,"first-launch");
+   if(setupTicks==35){
+    boolean setup=Boolean.getBoolean("vb.setup");
+    log("choosing setup "+setup);
+    if(setup)((Button)screen.children().getFirst()).onPress(null);
+    else screen.onClose();
+   }
+   if(setupTicks>35){
+    var button=(Button)screen.children().getFirst();
+    if(button.active&&++doneTicks==15){
+     log("setup result "+button.getMessage().getString());shot(m,"setup-result");
+    }
+    if(doneTicks>=25){
+     if(!button.getMessage().getString().equals("Done"))m.stop();else button.onPress(null);
+    }
+   }
+   return;
+  }
   if(!opened&&m.gui.screen() instanceof TitleScreen && m.gui.overlay()==null && boot>40) {
    opened=true;
    log("starting creative test");
@@ -46,6 +73,7 @@ public class Check implements ClientModInitializer {
    }
    case 40 -> cmd(m,scan?"vidbuild inbox":"vidbuild load");
    case 42 -> cmd(m,String.format(Locale.ROOT,"tp @s %.1f %d %.1f 0 0",x+0.5,y,z+0.5));
+   case 45 -> cmd(m,"time set day");
    case 48 -> {m.player.setYRot(0);m.player.setXRot(0);log("anchor "+m.player.blockPosition()+" "+m.player.getDirection());cmd(m,"vidbuild here");}
    case 50 -> cmd(m,"setblock "+(x+5)+" "+(y+9)+" "+(z-14)+" minecraft:stone");
    case 60 -> cmd(m,String.format(Locale.ROOT,"tp @s %.1f %.1f %.1f 10 13",x+5.5,y+10.0,z-13.5));
@@ -124,7 +152,8 @@ public class Check implements ClientModInitializer {
    case 1160 -> {shot(m,"left-close");cmd(m,"vidbuild at 121");}
    case 1165 -> cmd(m,String.format(Locale.ROOT,"tp @s %.1f %d %.1f 29 13",x+2.5,y+9,z-3.5));
    case 1200 -> shot(m,"right-close");
-   case 1210 -> {log("complete");m.stop();}
+   case 1210 -> {if(!scan)cmd(m,"vidbuild setup");}
+   case 1240 -> {log("complete");m.stop();}
   }
  }
 }

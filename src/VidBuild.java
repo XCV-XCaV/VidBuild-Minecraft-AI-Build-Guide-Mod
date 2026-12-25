@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.*;
 import vidbuild.GhostRenderer.Ghost;
@@ -38,6 +39,10 @@ public final class VidBuild implements ClientModInitializer {
     private int dx,dz,layer,refresh,remaining,mismatch;
     private final Map<String,net.minecraft.world.level.block.state.BlockState> wanted=new HashMap<>();
     private boolean hidden,busy;
+    private boolean firstLaunch,openSetup;
+    private volatile boolean settingUp;
+    private volatile String setupStatus="";
+    private Path setupChoice;
     private Path save;
     private SDL_DialogFileCallback picker;
     private Object importWorld;
@@ -45,9 +50,15 @@ public final class VidBuild implements ClientModInitializer {
 
     @Override public void onInitializeClient() {
         save=FabricLoader.getInstance().getConfigDir().resolve("vidbuild/last.json");
+        setupChoice=save.resolveSibling("ai-choice-v1.txt");
+        firstLaunch=!Files.isRegularFile(setupChoice);
         ClientCommandRegistrationCallback.EVENT.register((d,_)->d.register(literal("vidbuild")
             .executes(_->help())
             .then(literal("demo").executes(_->start(Blueprint.DEMO)))
+            .then(literal("setup").executes(_->{
+                if(busy)return say("Finish the current import first.");
+                openSetup=true;return 1;
+            }))
             .then(literal("import").executes(_->pick(false))
                 .then(literal("complex").executes(_->pick(true))))
             .then(literal("inbox").executes(_->inbox()))
@@ -110,12 +121,14 @@ public final class VidBuild implements ClientModInitializer {
         return 1;
     }
     private int help(){
+        say("Use /vidbuild setup to check or install local AI tools.");
         say("View recorded changes with tracked or at SECONDS. Use estimate for inferred blocks.");
         say("Use /vidbuild demo, import, inbox, inspect, materials or load.");
         say("Adjust with here, rotate, move X Y Z or size WIDTH DEPTH WALLS ROOF.");
         return say("Use layer N, next, prev, all, hide, show, status, blocks, wire or opacity 10–90.");
     }
     private int inbox(){
+        if(settingUp)return say(setupStatus+". Use /vidbuild setup to see progress.");
         if(busy)return say("An import is already running.");
         Path file=save.resolveSibling("input.mp4");
         if(!Files.isRegularFile(file))return say("Copy a clip to config/vidbuild/input.mp4 first.");
@@ -125,6 +138,7 @@ public final class VidBuild implements ClientModInitializer {
         return 1;
     }
     private int pick(boolean complex) {
+        if(settingUp)return say(setupStatus+". Use /vidbuild setup to see progress.");
         if(busy)return say("Already importing. You can keep playing.");
         var mc=Minecraft.getInstance();
         importWorld=mc.level;
@@ -151,7 +165,8 @@ public final class VidBuild implements ClientModInitializer {
         if(path==null){busy=false;say("Import canceled.");return;}
         Thread.ofPlatform().daemon().name("VidBuild video import").start(()->{
             try {
-                var json=Vision.analyze(Path.of(path),11434,complex,s->mc.execute(()->say(s)));
+                int port=LocalAI.prepare(false,_-> {});
+                var json=Vision.analyze(Path.of(path),port,complex,s->mc.execute(()->say(s)));
                 Blueprint.parse(json);
                 String warning=save(json);
                 mc.execute(()->{
@@ -283,7 +298,7 @@ public final class VidBuild implements ClientModInitializer {
         if(plan==null||events==0)return say("Load a tracked guide first.");
         try{
             var t=JsonParser.parseString(current).getAsJsonObject().getAsJsonObject("tracking");
-            if(!t.has("review"))return say("No full-frame review saved. Import a video with VidBuild 1.6.");
+            if(!t.has("review"))return say("No full-frame review saved. Import the original video again for frame history.");
             var r=t.getAsJsonObject("review");
             say(String.format(Locale.ROOT,"%,d source frames • %,d earlier frame comparisons",
                 r.get("sourceFrames").getAsInt(),r.get("priorComparisons").getAsLong()));
@@ -334,6 +349,7 @@ public final class VidBuild implements ClientModInitializer {
         return 1;
     }
     private int status(){
+        if(settingUp)say(setupStatus);
         if(plan==null)return say(busy?"Analyzing video…":"No guide. Try /vidbuild demo.");
         if(events>0)say(tracking?String.format(Locale.ROOT,"Tracked through %.2f s • %d blocks from %d changes",cutoff/30.,plan.cells().size(),events):doubtful?"Uncertain positions only.":"Estimate includes inferred placements.");
         return say(plan.width()+" wide × "+plan.depth()+" deep × "+plan.height()+" high • "+
@@ -348,7 +364,30 @@ public final class VidBuild implements ClientModInitializer {
         }
         return true;
     }
+    private void chooseSetup(boolean allow){
+        if(settingUp)return;
+        settingUp=allow;
+        setupStatus=allow?"Checking local tools":"Skipped";
+        Thread.ofPlatform().daemon().name("VidBuild AI setup").start(()->{
+            try{
+                if(allow)LocalAI.prepare(true,s->setupStatus=s);
+                Files.createDirectories(setupChoice.getParent());
+                Files.writeString(setupChoice,allow?"ready":"skipped");
+            }catch(Exception e){
+                String msg=e instanceof IOException?e.getMessage():"Check the local tools and internet connection.";
+                if(msg==null||msg.length()>116||msg.contains("://"))msg="Check disk space and the internet connection.";
+                setupStatus="Setup failed. "+msg;
+            }finally{
+                settingUp=false;
+                if(allow)Minecraft.getInstance().execute(()->say(setupStatus));
+            }
+        });
+    }
     private void tick(Minecraft mc) {
+        if(mc.gui.overlay()==null&&(firstLaunch&&mc.gui.screen() instanceof TitleScreen||openSetup&&mc.gui.screen()==null)){
+            firstLaunch=false;openSetup=false;
+            mc.gui.setScreen(new SetupScreen(mc.gui.screen(),this::chooseSetup,()->setupStatus,()->settingUp));
+        }
         if(plan==null)return;
         if(world!=mc.level||mc.player==null){
             world=null; plan=null; blocks=List.of(); visible=List.of();  return;
