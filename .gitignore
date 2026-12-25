@@ -1,0 +1,17 @@
+# Local compiler, run output and imported tutorials
+__pycache__/
+*.pyc
+*.class
+*.log
+/ecj.jar
+/VidBuild-*.jar
+/current.txt
+/input.*
+/last.json
+/verify.csv
+/new.json
+/config/
+/saves/
+/.env
+/.idea/
+/.vscode/
